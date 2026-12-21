@@ -15,19 +15,28 @@ NC='\033[0m' # No Color
 # ===== 版本配置 =====
 # 三种配置方式（优先级从高到低）：
 #   1) 直接给 SDK_VERSION / NDK_VERSION / SDK_TARGET / NDK_TARGET
-#   2) 给 ANDROID_LEVEL_API（自动映射 SDK/NDK 版本）、HOST（统一设两个 TARGET）
+#   2) 给 ANDROID_LEVEL_API 或 ANDROID_API_LEVEL（两者等价，自动映射 SDK/NDK 版本）、
+#      HOST（统一设两个 TARGET）
 #   3) 都不给 → 默认值（SDK 35.0.0 / NDK r30 / aarch64-linux-android）
 # 均用 ${VAR:-默认值} 形式，支持环境变量覆盖 / curl 管道前置变量。
 #
 # 注意：SDK 用 build-tools 号（37.0.0 / 35.0.2 ...），NDK 用 r 号（r30 / r29 ...），
 # 两套版本号体系不同，不能共用一个 $VERSION。
 
-# --- ANDROID_LEVEL_API：按 Android API level 自动映射 SDK/NDK 版本 ---
-ANDROID_LEVEL_API="${ANDROID_LEVEL_API:-}"
+# --- ANDROID_LEVEL_API / ANDROID_API_LEVEL：按 Android API level 自动映射 SDK/NDK 版本 ---
+# 两个变量名等价，优先取 ANDROID_LEVEL_API，其次 ANDROID_API_LEVEL；都没有则留空走默认。
+# API level 支持 21-37（Android 5.0 - 16+）。
+# 关键点：platform（android.jar 等）由 sdkmanager 从 Google 官方源安装，不受第三方仓库
+# tag 数量限制，所以 API level 覆盖范围 = sdkmanager 支持的全部 level。
+# 这里只把 SDK/NDK 工具包映射到"最接近"的第三方 build-tools/NDK tag：
+# 21-28 的旧 level 仓库无对应 tag，统一用最低可用的 29.0.6 / r20；未知 level
+# 工具用默认版本，platform 仍按用户给的 level 精确安装。
+ANDROID_LEVEL_API="${ANDROID_LEVEL_API:-${ANDROID_API_LEVEL:-}}"
 api_sdk=""
 api_ndk=""
 if [ -n "$ANDROID_LEVEL_API" ]; then
     case "$ANDROID_LEVEL_API" in
+        21|22|23|24|25|26|27|28) api_sdk="29.0.6"; api_ndk="r20" ;;  # Android 5.0-9（工具用最低 tag）
         29) api_sdk="29.0.6"; api_ndk="r20" ;;   # Android 10
         30) api_sdk="30.0.5"; api_ndk="r21" ;;   # Android 11
         31) api_sdk="31.0.3"; api_ndk="r23" ;;   # Android 12
@@ -36,8 +45,8 @@ if [ -n "$ANDROID_LEVEL_API" ]; then
         34) api_sdk="34.0.5"; api_ndk="r26" ;;   # Android 14
         35) api_sdk="35.0.2"; api_ndk="r27" ;;   # Android 15
         36) api_sdk="36.0.1"; api_ndk="r28" ;;   # Android 16
-        37) api_sdk="37.0.0"; api_ndk="r29" ;;
-        *) echo "[ERROR] 未知 ANDROID_LEVEL_API=$ANDROID_LEVEL_API（支持 29-37）" >&2; exit 1 ;;
+        37) api_sdk="37.0.0"; api_ndk="r29" ;;   # Android 16+
+        *)  api_sdk="35.0.0"; api_ndk="r30" ;;   # 未来 level：工具默认，platform 照装
     esac
 fi
 
@@ -80,7 +89,7 @@ MIRRORS=(
 
 # ===== 目录配置 =====
 TMP_DIR="$TMPDIR/android-sdk-install"
-INSTALL_DIR="$PREFIX/opt"
+INSTALL_DIR="${INSTALL_DIR:-$PREFIX/opt}"
 SDK_DIR="$INSTALL_DIR/android-sdk"
 NDK_DIR="$INSTALL_DIR/android-ndk"
 
@@ -213,6 +222,15 @@ update_shell_config() {
     local config_file="$1"
     local shell_name="$2"
 
+    # 先读取用户已有的 HOST / ANDROID_LEVEL_API / ANDROID_API_LEVEL，
+    # 若配置文件里已设置，保留原值、不覆盖（避免抹掉用户原有设置）。
+    local old_host="" old_aal="" old_aal2=""
+    if [ -f "$config_file" ]; then
+        old_host=$(grep -E "(export +HOST=|set +-x +HOST)" "$config_file" | tail -1 || true)
+        old_aal=$(grep -E "(export +ANDROID_LEVEL_API=|set +-x +ANDROID_LEVEL_API)" "$config_file" | tail -1 || true)
+        old_aal2=$(grep -E "(export +ANDROID_API_LEVEL=|set +-x +ANDROID_API_LEVEL)" "$config_file" | tail -1 || true)
+    fi
+
     remove_existing_env "$config_file" "$shell_name"
 
     echo "" >> "$config_file"
@@ -235,6 +253,23 @@ update_shell_config() {
         echo "export PATH=\"\$JAVA_HOME/bin:\$ANDROID_HOME/cmdline-tools/latest/bin:\$ANDROID_HOME/platform-tools:\$ANDROID_NDK_HOME:\$PATH\"" >> "$config_file"
     fi
 
+    # 持久化 HOST / ANDROID_LEVEL_API：原有值优先，否则写本次会话的值。
+    local line
+    if [ -n "$old_host" ]; then
+        echo "$old_host" >> "$config_file"
+    elif [ -n "$HOST" ]; then
+        if [ "$shell_name" = "fish" ]; then echo "set -x HOST \"$HOST\"" >> "$config_file"
+        else echo "export HOST=\"$HOST\"" >> "$config_file"; fi
+    fi
+    if [ -n "$old_aal" ]; then
+        echo "$old_aal" >> "$config_file"
+    elif [ -n "$old_aal2" ]; then
+        echo "$old_aal2" >> "$config_file"
+    elif [ -n "$ANDROID_LEVEL_API" ]; then
+        if [ "$shell_name" = "fish" ]; then echo "set -x ANDROID_LEVEL_API \"$ANDROID_LEVEL_API\"" >> "$config_file"
+        else echo "export ANDROID_LEVEL_API=\"$ANDROID_LEVEL_API\"" >> "$config_file"; fi
+    fi
+
     log_info "Updated $config_file with Android and Java environment variables"
 }
 
@@ -246,7 +281,9 @@ remove_existing_env() {
         return 0
     fi
 
-    grep -v -E "ANDROID_(HOME|NDK_HOME|NDK_ROOT)|JAVA_HOME|Android SDK and NDK paths|\$(ANDROID|JAVA)" "$config_file" > "${config_file}.tmp"
+    # 清掉 HOST / ANDROID_LEVEL_API / ANDROID_API_LEVEL 的旧行，
+    # 由 update_shell_config 用「先读取的原值」原样写回一次，避免重复/覆盖。
+    grep -v -E "ANDROID_(HOME|NDK_HOME|NDK_ROOT|LEVEL_API|API_LEVEL)|^export +HOST=|^set +-x +HOST|JAVA_HOME|Android SDK and NDK paths|\$(ANDROID_HOME|JAVA_HOME|ANDROID_NDK)" "$config_file" > "${config_file}.tmp"
     mv "${config_file}.tmp" "$config_file"
 }
 
@@ -279,6 +316,30 @@ verify_installation() {
     fi
 }
 
+# 用包自带的 sdkmanager 从 Google 官方源补装 platform（android.jar 等）。
+# 这是 API level 支持更全面的关键：platform 不依赖第三方 tag，直接按 level 装。
+install_platform() {
+    [ -n "$ANDROID_LEVEL_API" ] || return 0
+    # ASI_NO_USE_SDKMANAGER: 设置后完全跳过 sdkmanager（不装 platform、不跑 licenses）
+    if [ -n "${ASI_NO_USE_SDKMANAGER:-}" ]; then
+        log_info "ASI_NO_USE_SDKMANAGER 已设置，跳过 sdkmanager/platform 安装"
+        return 0
+    fi
+    local sdkmanager="$SDK_DIR/cmdline-tools/latest/bin/sdkmanager"
+    if [ ! -x "$sdkmanager" ]; then
+        log_warning "sdkmanager not found at $sdkmanager, skip platform install"
+        return 0
+    fi
+    log_info "Installing platform android-$ANDROID_LEVEL_API via sdkmanager..."
+    if printf 'y\n%.0s' {1..100} | "$sdkmanager" --sdk_root="$SDK_DIR" --licenses >/dev/null 2>&1 \
+       && printf 'y\n' | "$sdkmanager" --sdk_root="$SDK_DIR" "platforms;android-$ANDROID_LEVEL_API"; then
+        log_success "platform android-$ANDROID_LEVEL_API installed"
+    else
+        log_warning "platform install failed (network?) — you can retry manually:"
+        log_warning "  sdkmanager --sdk_root=$SDK_DIR \"platforms;android-$ANDROID_LEVEL_API\""
+    fi
+}
+
 cleanup() {
     log_info "Cleaning up temporary files..."
     rm -rf "$TMP_DIR"
@@ -308,6 +369,7 @@ main() {
     download_and_extract "$NDK_URL" "$NDK_DIR"
 
     setup_environment
+    install_platform
     verify_installation
     cleanup
 

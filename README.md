@@ -41,16 +41,36 @@ curl -kfsSL https://raw.githubusercontent.com/noteare666/android-sdk-install/mai
 
 ## 版本配置
 
-打开 `install_android_sdk.sh` 顶部即可修改：
+三种配置方式，优先级从高到低：
+
+1. **直接给版本**：`SDK_VERSION` / `NDK_VERSION` / `SDK_TARGET` / `NDK_TARGET`
+2. **给 API level**：`ANDROID_LEVEL_API` 或 `ANDROID_API_LEVEL`（两者等价，任一生效）→ 自动映射 SDK/NDK 版本；`HOST` 一次设两个 TARGET
+3. **都不给** → 默认 SDK 35.0.0 / NDK r30 / aarch64-linux-android
+
+环境变量未设置时走默认值。变量用 `${VAR:-默认值}` 形式，支持 `export`、`curl ... | VAR=VALUE bash`、PowerShell `$env:VAR="..."` 三种方式覆盖。
 
 ```bash
-SDK_VERSION="35.0.0"   # build-tools 号，如 35.0.0 / 37.0.0
-NDK_VERSION="r30"      # NDK 版本号，如 r30 / r29
-SDK_TARGET="aarch64-linux-android"
-NDK_TARGET="aarch64-linux-android"
+ANDROID_LEVEL_API=31       # 或 ANDROID_API_LEVEL=31；21-37 全支持
+HOST=aarch64-linux-android # 一次设 SDK/NDK 两个 TARGET
+INSTALL_DIR=$PREFIX/opt    # 可指定安装根目录，默认 $PREFIX/opt
 ```
 
-SDK 和 NDK 的版本号体系不同，必须分别设置两个变量。
+### API level → SDK/NDK 映射（21-37）
+
+| API | Android | SDK(build-tools) | NDK |
+|----:|---|---|---|
+| 21-28 | 5.0-9 | 29.0.6 | r20 |
+| 29 | 10 | 29.0.6 | r20 |
+| 30 | 11 | 30.0.5 | r21 |
+| 31 | 12 | 31.0.3 | r23 |
+| 32 | 12L | 32.0.0 | r24 |
+| 33 | 13 | 33.0.3 | r25 |
+| 34 | 14 | 34.0.5 | r26 |
+| 35 | 15 | 35.0.2 | r27 |
+| 36 | 16 | 36.0.1 | r28 |
+| 37 | 16+ | 37.0.0 | r29 |
+
+**platform 自动补装（API 支持更全面的关键）**：SDK 包自带 `build-tools/` + `platform-tools/` + `cmdline-tools/`，但不含 `platforms/`。设置 `ANDROID_LEVEL_API` 时，脚本会用包内 `cmdline-tools/latest/bin/sdkmanager` 从 **Google 官方源**安装 `platforms;android-<level>`，所以 platform 不受第三方仓库 tag 数量限制，覆盖 sdkmanager 支持的全部 level。`build-tools` 则由所选工具包版本决定（如 API 31 的包自带 build-tools 31.0.0）。
 
 这些变量都支持环境变量覆盖（脚本里是 `${VAR:-默认值}` 形式），例如：
 
@@ -82,11 +102,56 @@ bash install_android_sdk.sh
 
 依赖：`openjdk-21`、`gradle`、`tar`（脚本会自动用 `pkg` 安装缺失项）。
 
+远程直跑（Termux / Linux）：
+
+```bash
+curl -kfsSL https://gh-proxy.com/https://raw.githubusercontent.com/noteare666/android-sdk-install/main/install_android_sdk.sh \
+  | ANDROID_LEVEL_API=31 bash
+```
+
+### Windows（PowerShell，支持 irm | iex）
+
+`install_android_sdk.ps1` 是 Windows 版，变量用 `$env:VAR` 设置，远程一行直跑：
+
+```powershell
+$env:ANDROID_API_LEVEL = "31"
+$env:HOST = "x86_64-w64-mingw32"
+irm https://raw.githubusercontent.com/noteare666/android-sdk-install/main/install_android_sdk.ps1 | iex
+```
+
+也可直接指定版本和目录：
+
+```powershell
+$env:SDK_VERSION = "31.0.3"; $env:NDK_VERSION = "r23"
+$env:INSTALL_DIR = "D:\android-sdk"
+irm https://raw.githubusercontent.com/noteare666/android-sdk-install/main/install_android_sdk.ps1 | iex
+```
+
+Windows 包是 `.7z`（脚本自动识别），解压需要 7-Zip 或 Windows 10+ 自带 tar；platform 同样由包内 sdkmanager 从 Google 源补装。环境变量写入「用户」级别，重开终端生效。
+
+### 跳过 sdkmanager（ASI_NO_USE_SDKMANAGER）
+
+设置 `ASI_NO_USE_SDKMANAGER`（任意非空值）会**完全跳过** sdkmanager：不跑 licenses、不装 platform。适用于离线环境或不想联网装 platform 的场景。两个安装脚本（`.sh` / `.ps1`）都支持：
+
+```bash
+# Termux / Linux
+ASI_NO_USE_SDKMANAGER=1 ANDROID_LEVEL_API=31 bash install_android_sdk.sh
+```
+
+```powershell
+# Windows
+$env:ASI_NO_USE_SDKMANAGER = "1"; $env:ANDROID_API_LEVEL = "31"
+irm https://raw.githubusercontent.com/noteare666/android-sdk-install/main/install_android_sdk.ps1 | iex
+```
+
+注意：跳过后 `platforms/android-XX` 不存在（SDK 包本身不含 platform），需要时再手动用 sdkmanager 安装。
+
 安装路径与环境变量：
 
 - SDK：`$PREFIX/opt/android-sdk` → `ANDROID_HOME`
 - NDK：`$PREFIX/opt/android-ndk` → `ANDROID_NDK_HOME` / `ANDROID_NDK_ROOT`
 - 环境变量写入 `$PREFIX/etc/bash.bashrc`、`~/.zshrc`、`~/.config/fish/config.fish`（存在才会写）
+- `HOST` / `ANDROID_LEVEL_API` / `ANDROID_API_LEVEL` 也会持久化到上述配置；写入前会检查是否已有同名变量，**已有的原值会被保留、不被本次运行覆盖**，没有才写入本次值
 
 安装后执行 `source $PREFIX/etc/bash.bashrc` 或重开终端生效。
 
@@ -105,6 +170,15 @@ bash uninstall_android_sdk.sh
 ```
 
 会删除 SDK/NDK 目录并清理各 shell 配置里的环境变量。
+
+Windows（PowerShell，`INSTALL_DIR` 需与安装时一致）：
+
+```powershell
+$env:INSTALL_DIR = "D:\android-sdk"   # 与安装时一致，默认 $HOME\android-sdk
+irm https://raw.githubusercontent.com/noteare666/android-sdk-install/main/uninstall_android_sdk.ps1 | iex
+```
+
+会删除 SDK/NDK 目录，并清理用户级 `ANDROID_HOME` / `ANDROID_NDK_HOME` / `ANDROID_NDK_ROOT` 及 Path 里的相关条目。
 
 ## 注意事项
 
