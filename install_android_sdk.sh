@@ -13,12 +13,37 @@ BLUE='\033[0;34m'
 NC='\033[0m' # No Color
 
 # ===== 版本配置 =====
+# 三种配置方式（优先级从高到低）：
+#   1) 直接给 SDK_VERSION / NDK_VERSION / SDK_TARGET / NDK_TARGET
+#   2) 给 ANDROID_LEVEL_API（自动映射 SDK/NDK 版本）、HOST（统一设两个 TARGET）
+#   3) 都不给 → 默认值（SDK 35.0.0 / NDK r30 / aarch64-linux-android）
+# 均用 ${VAR:-默认值} 形式，支持环境变量覆盖 / curl 管道前置变量。
+#
 # 注意：SDK 用 build-tools 号（37.0.0 / 35.0.2 ...），NDK 用 r 号（r30 / r29 ...），
-# 两套版本号体系不同，所以必须是两个变量，不能共用一个 $VERSION。
-# 用 ${VAR:-默认值} 形式，允许通过环境变量覆盖，例如：
-#   SDK_VERSION=35.0.2 NDK_VERSION=r29 bash install_android_sdk.sh
-SDK_VERSION="${SDK_VERSION:-35.0.0}"
-NDK_VERSION="${NDK_VERSION:-r30}"
+# 两套版本号体系不同，不能共用一个 $VERSION。
+
+# --- ANDROID_LEVEL_API：按 Android API level 自动映射 SDK/NDK 版本 ---
+ANDROID_LEVEL_API="${ANDROID_LEVEL_API:-}"
+api_sdk=""
+api_ndk=""
+if [ -n "$ANDROID_LEVEL_API" ]; then
+    case "$ANDROID_LEVEL_API" in
+        29) api_sdk="29.0.6"; api_ndk="r20" ;;   # Android 10
+        30) api_sdk="30.0.5"; api_ndk="r21" ;;   # Android 11
+        31) api_sdk="31.0.3"; api_ndk="r23" ;;   # Android 12
+        32) api_sdk="32.0.0"; api_ndk="r24" ;;   # Android 12L
+        33) api_sdk="33.0.3"; api_ndk="r25" ;;   # Android 13
+        34) api_sdk="34.0.5"; api_ndk="r26" ;;   # Android 14
+        35) api_sdk="35.0.2"; api_ndk="r27" ;;   # Android 15
+        36) api_sdk="36.0.1"; api_ndk="r28" ;;   # Android 16
+        37) api_sdk="37.0.0"; api_ndk="r29" ;;
+        *) echo "[ERROR] 未知 ANDROID_LEVEL_API=$ANDROID_LEVEL_API（支持 29-37）" >&2; exit 1 ;;
+    esac
+fi
+
+# 显式版本优先，其次 API 映射，最后默认值
+SDK_VERSION="${SDK_VERSION:-${api_sdk:-35.0.0}}"
+NDK_VERSION="${NDK_VERSION:-${api_ndk:-r30}}"
 
 # 架构变体：仓库为每种架构 × libc/系统组合都发布了独立包（SDK 单版本约 97 个，
 # NDK 单版本约 388 个资产，含 beta1/beta2/beta3）。
@@ -28,9 +53,10 @@ NDK_VERSION="${NDK_VERSION:-r30}"
 # 系统/libc 后缀：linux-android / linux-gnu / linux-musl / linux-gnueabi(hf) /
 #   linux-musleabi(hf) / netbsd-none / openbsd-none / freebsd-none /
 #   w64-mingw32 / apple-darwin 等。
-# 这里只是默认值；Termux(bionic) 用 aarch64-linux-android，完整清单见各仓库 release。
-SDK_TARGET="${SDK_TARGET:-aarch64-linux-android}"
-NDK_TARGET="${NDK_TARGET:-aarch64-linux-android}"
+# 显式 TARGET 优先，其次 HOST（一次设两个 TARGET），最后默认 aarch64-linux-android。
+HOST="${HOST:-}"
+SDK_TARGET="${SDK_TARGET:-${HOST:-aarch64-linux-android}}"
+NDK_TARGET="${NDK_TARGET:-${HOST:-aarch64-linux-android}}"
 
 # ===== 下载地址 =====
 # ghfast.top 是 GitHub Release 的国内加速中转；若不可用，去掉该前缀即可直连。
