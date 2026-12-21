@@ -12,7 +12,7 @@
 export SDK_VERSION=35.0.0 NDK_VERSION=r30
 export SDK_TARGET=aarch64-linux-android NDK_TARGET=aarch64-linux-android
 
-curl -kfsSL https://raw.githubusercontent.com/noteare666/android_sdk_install/main/install_android_sdk.sh | bash
+curl -kfsSL https://raw.githubusercontent.com/noteare666/android-sdk-install/main/install_android_sdk.sh | bash
 ```
 
 `export` 出的变量会传给管道右侧的 `bash`，脚本里的 `${VAR:-默认值}` 就能读到。
@@ -20,7 +20,7 @@ curl -kfsSL https://raw.githubusercontent.com/noteare666/android_sdk_install/mai
 ### 写法二：管道前置变量，一行搞定
 
 ```bash
-curl -kfsSL https://raw.githubusercontent.com/noteare666/android_sdk_install/main/install_android_sdk.sh \
+curl -kfsSL https://raw.githubusercontent.com/noteare666/android-sdk-install/main/install_android_sdk.sh \
   | SDK_VERSION=35.0.2 NDK_VERSION=r29 \
     SDK_TARGET=aarch64-linux-android NDK_TARGET=aarch64-linux-android bash
 ```
@@ -31,7 +31,7 @@ curl -kfsSL https://raw.githubusercontent.com/noteare666/android_sdk_install/mai
 
 - `-k` 忽略证书问题，网络正常时可去掉；`raw.githubusercontent.com` 可换成 `rawtextgithub.com` 之类的 raw 加速域名。
 - 不设任何变量时全部走脚本内的默认值（`35.0.0` / `r30` / `aarch64-linux-android`）。
-- 卸载也可远程直跑：`curl -kfsSL https://raw.githubusercontent.com/noteare666/android_sdk_install/main/uninstall_android_sdk.sh | bash`。
+- 卸载也可远程直跑：`curl -kfsSL https://raw.githubusercontent.com/noteare666/android-sdk-install/main/uninstall_android_sdk.sh | bash`。
 
 ## 来源与致谢
 
@@ -61,7 +61,7 @@ SDK_VERSION=35.0.2 NDK_VERSION=r29 bash install_android_sdk.sh
 因为变量是 `${VAR:-默认值}` 形式，也支持从远程直跑时用管道前置环境变量覆盖（无需先把脚本存到本地）：
 
 ```bash
-curl -kfsSL https://raw.githubusercontent.com/noteare666/android_sdk_install/main/install_android_sdk.sh \
+curl -kfsSL https://raw.githubusercontent.com/noteare666/android-sdk-install/main/install_android_sdk.sh \
   | SDK_VERSION=35.0.2 NDK_VERSION=r29 bash
 ```
 
