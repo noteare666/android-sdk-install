@@ -129,9 +129,30 @@ irm https://raw.githubusercontent.com/noteare666/android-sdk-install/main/instal
 
 Windows 包是 `.7z`（脚本自动识别），解压需要 7-Zip 或 Windows 10+ 自带 tar；platform 同样由包内 sdkmanager 从 Google 源补装。环境变量写入「用户」级别，重开终端生效。
 
+### macOS（Apple Silicon / Intel）
+
+`install_android_sdk_macos.sh` 与 `uninstall_android_sdk_macos.sh` 是 macOS 专用版，兼容系统自带 bash 3.2：
+
+```bash
+curl -kfsSL https://raw.githubusercontent.com/noteare666/android-sdk-install/main/install_android_sdk_macos.sh \
+  | ANDROID_API_LEVEL=31 bash
+```
+
+- `HOST` 默认按 `uname -m` 自动选 `arm64-apple-darwin`（Apple Silicon）或 `x86_64-apple-darwin`（Intel）；也可指定 `arm64e-apple-darwin` / `x86_64h-apple-darwin`
+- 包格式为 `.tar.xz`，系统自带 tar 或 `xz` 均可解压
+- `INSTALL_DIR` 默认 `$HOME/android-sdk`，可指定
+- 环境变量写入 `~/.zshrc`，`~/.bash_profile` 存在时也会写；同样保留 HOST/AAL 原有值
+- platform 由包内 sdkmanager 补装（需 `java`，可用 `brew install openjdk@21`）
+
+卸载：
+
+```bash
+curl -kfsSL https://raw.githubusercontent.com/noteare666/android-sdk-install/main/uninstall_android_sdk_macos.sh | bash
+```
+
 ### 跳过 sdkmanager（ASI_NO_USE_SDKMANAGER）
 
-设置 `ASI_NO_USE_SDKMANAGER`（任意非空值）会**完全跳过** sdkmanager：不跑 licenses、不装 platform。适用于离线环境或不想联网装 platform 的场景。两个安装脚本（`.sh` / `.ps1`）都支持：
+设置 `ASI_NO_USE_SDKMANAGER`（任意非空值）会**完全跳过** sdkmanager：不跑 licenses、不装 platform。适用于离线环境或不想联网装 platform 的场景。三个安装脚本（Termux `.sh` / Windows `.ps1` / macOS `_macos.sh`）都支持：
 
 ```bash
 # Termux / Linux
